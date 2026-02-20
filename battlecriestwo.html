@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Battle Circles - Fixed</title>
+    <style>
+        body {
+            margin: 0;
+            background-image: "grasspath.jpg";
+            background-color: #000;
+            color: white;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            user-select: none;
+        }
+        canvas {
+            background-image: "grasspath.jpg";
+            border: 4px solid #444;
+            border-radius: 4px;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            width: 800px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 1px 1px 0 #000;
+            pointer-events: none;
+        }
+        .controls {
+            margin-top: 10px;
+            display: flex;
+            gap: 10px;
+        }
+        .btn {
+            background: #f39c12;
+            border: 2px solid #fff;
+            color: white;
+            padding: 10px 20px;
+            cursor: pointer;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .btn:active { transform: scale(0.95); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div id="my-hp" style="color:#2ecc71">MY BASE: 10000</div>
+        <div id="my-money" style="color:#f1c40f">$ 200</div>
+        <div id="enemy-hp" style="color:#e74c3c">ENEMY: 100000</div>
+    </div>
+
+    <canvas id="c" width="800" height="450"></canvas>
+    
+    <div class="controls">
+        <button class="btn" onclick="buyUnit('melee')">Sword ($25)</button>
+        <button class="btn" onclick="buyUnit('armormelee')">Armored Sword ($50)</button>
+        <button class="btn" onclick="buyUnit('chainsaw')">chainsaw ($100)</button>
+        <button class="btn" onclick="buyUnit('ranged')"> Bow ($100)</button>
+        <button class="btn" onclick="buyUnit('tank')">Tank ($200)</button>
+        <button class="btn" onclick="buyUnit('sniper')">sniper ($200)</button>
+        <button class="btn" onclick="buyUnit('supertank')">supertank ($400)</button>
+        <button class="btn" onclick="buyUnit('Wall')">wall ($400)</button>
+        <button class="btn" id="bankid" onclick="bankupgrade()">bank upgrade ($100)</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+
+    let money = 200;
+    let pHP = 10000;
+    let eHP = 100000;
+    let units = [];
+    let particles = [];
+    let frame = 0;
+    let gameActive = true;
+    var timemoney = 10
+    let bankcost = 100
+    let fiftyKDone = false
+
+    function bankupgrade() {
+        if (money >= bankcost ) {
+            timemoney += 10
+            money -= bankcost 
+            bankcost += 100
+        }
+    }
+
+    const STATS = {
+        melee:  { hp: 100, dmg: 10, range: 30, speed: 1.5, reload: 50, color: '#3498db', size: 16, cost: 25 },
+        armormelee: { hp: 200,  dmg: 15, range: 30, speed: 1.5, reload: 60, color: '#828181', size: 16, cost: 50 },
+        ranged: { hp: 70,  dmg: 50, range: 300, speed: 1.0, reload: 60, color: '#9b59b6', size: 14, cost: 100 },
+        tank:   { hp: 500, dmg: 50,  range: 30, speed: 0.8, reload: 60, color: '#2c3e50', size: 22, cost: 200 },
+        sniper: { hp: 50, dmg: 150,  range: 600, speed: 0.5, reload: 120, color: '#27F5F5', size: 14, cost: 200 },
+        chainsaw: { hp: 50, dmg: 3,  range: 35, speed: 2, reload: 1, color: '#0CF246', size: 14, cost: 100 },
+        supertank: { hp: 1500, dmg: 100,  range: 30, speed: 0.8, reload: 60, color: '#050505', size: 30, cost: 400 },
+        Wall: { hp: 5000, dmg: 0,  range: 30, speed: 1, reload: 10000000000000, color: '#8A8888', size: 33, cost: 400 },
+        enemy:  { hp: 100, dmg: 10, range: 30, speed: 1.2, reload: 60, color: '#e74c3c', size: 16 },
+        armorenemy:  { hp: 200, dmg: 20, range: 30, speed: 1.2, reload: 50, color: '#e74c3c', size: 18 },
+        eFast:  { hp: 50,  dmg: 5,  range: 30, speed: 3.5, reload: 10, color: '#8e44ad', size: 12 },
+        eNuke:  { hp: 1,   dmg: 500,range: 30, speed: 3.5, reload: 500, color: '#FF0000', size: 5  },
+        etank:   { hp: 500, dmg: 50,  range: 30, speed: 0.8, reload: 70, color: '#FF0000', size: 22 },
+        eBow:   { hp: 50, dmg: 50,  range: 300, speed: 0.8, reload: 50, color: '#FF0000', size: 10 },
+        Boss: { hp: 5000, dmg: 100,  range: 30, speed: 0.3, reload: 70, color: '#FF0000', size: 44 },
+        SecondBoss: { hp: 10000, dmg: 200,  range: 30, speed: 0.3, reload: 70, color: '#FF0000', size: 66 },
+        ThirdBoss: { hp: 1000000, dmg: 10000,  range: 30, speed: 0.1, reload: 80, color: '#FF0000', size: 88 },
+        eSinper: { hp: 50, dmg: 200,  range: 1000, speed: 0.8, reload: 120, color: '#FF0000', size: 12 },
+        bigMelee: { hp: 200, dmg: 20,  range: 30, speed: 1.2, reload: 50, color: '#FF0000', size: 16 },
+        
+    };
+
+    class Unit {
+        constructor(type, isPlayer) {
+            this.isPlayer = isPlayer;
+            this.type = type;
+            const s = STATS[type];
+            
+            this.maxHp = s.hp;
+            this.hp = s.hp;
+            this.dmg = s.dmg;
+            this.range = s.range;
+            this.speed = s.speed;
+            this.reload = s.reload;
+            this.timer = 0;
+            this.color = isPlayer ? s.color : (type === 'enemy' ? STATS.enemy.color : STATS.eFast.color);
+            this.size = s.size;
+            this.x = isPlayer ? 60 : canvas.width - 60;
+            this.y = canvas.height/2 + (Math.random() * 100 - 50);
+        }
+
+        update() {
+            if(this.timer > 0) this.timer--;
+
+            let target = null;
+            let minD = 9999;
+
+            for(let u of units) {
+                if(u.isPlayer !== this.isPlayer) {
+                    let d = Math.abs(u.x - this.x);
+                    if(d < minD) { minD = d; target = u; }
+                }
+            }
+
+            let baseD = this.isPlayer ? (canvas.width - 40) - this.x : this.x - 40;
+            if(baseD < minD) { minD = baseD; target = "BASE"; }
+
+            if(target && minD <= this.range) {
+                if(this.timer <= 0) {
+                    this.attack(target);
+                    this.timer = this.reload;
+                }
+            } else {
+                this.x += this.isPlayer ? this.speed : -this.speed;
+            }
+        }
+
+        attack(t) {
+            createParticle(this.x, this.y, '#fff');
+            
+            if(t === "BASE") {
+                if(this.isPlayer) { eHP -= this.dmg; createParticle(canvas.width-40, canvas.height/2, 'red'); }
+                else             { pHP -= this.dmg; createParticle(40, canvas.height/2, 'red'); }
+            } else {
+                t.hp -= this.dmg;
+                createParticle(t.x, t.y, 'orange');
+            }
+        }
+
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = 'white';
+            let off = this.isPlayer ? 4 : -4;
+            ctx.fillRect(this.x + off - 3, this.y - 3, 3, 3);
+            ctx.fillRect(this.x + off + 2, this.y - 3, 3, 3);
+
+            ctx.fillStyle = 'red';
+            ctx.fillRect(this.x - 10, this.y - this.size - 8, 20, 4);
+            ctx.fillStyle = '#0f0';
+            ctx.fillRect(this.x - 10, this.y - this.size - 8, 20 * (this.hp/this.maxHp), 4);
+        }
+    }
+
+    class Particle {
+        constructor(x, y, c) {
+            this.x = x; this.y = y; this.c = c;
+            this.life = 15;
+            this.vx = (Math.random()-0.5)*5;
+            this.vy = (Math.random()-0.5)*5;
+        }
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.life--;
+        }
+        draw() {
+            ctx.fillStyle = this.c;
+            ctx.globalAlpha = this.life/15;
+            ctx.fillRect(this.x, this.y, 4, 4);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    function createParticle(x, y, c) {
+        particles.push(new Particle(x, y, c));
+    }
+
+    function buyUnit(type) {
+        if(!gameActive) return;
+        let cost = STATS[type].cost;
+        if(money >= cost) {
+            money -= cost;
+            units.push(new Unit(type, true));
+            updateUI();
+        }
+    }
+
+    function spawnEnemies() {
+        if(frame % 200 === 0) units.push(new Unit('enemy', false));
+        if(frame % 500 === 0) units.push(new Unit('eFast', false));
+        if(frame % 1000 === 0) units.push(new Unit('eNuke', false));
+        if(frame % 400 === 0) units.push(new Unit('armorenemy', false));
+        if(frame % 1000 === 0) units.push(new Unit('etank', false));
+        if(frame % 1500 === 0) units.push(new Unit('eBow', false));
+        if(frame % 5000 === 0) units.push(new Unit('Boss', false));
+        if(frame % 5000 === 0) units.push(new Unit('SecondBoss', false));
+        if(frame % 10000 === 0) units.push(new Unit('ThirdBoss', false));
+        if(frame % 5000 === 0) units.push(new Unit('eSinper', false));
+        if(frame % 400 === 0) units.push(new Unit('bigMelee', false));
+    }
+
+    function update() {
+        if(!gameActive) return;
+        
+
+        frame++;
+        spawnEnemies();
+
+        // 1. Update all units
+        units.forEach(u => u.update());
+
+        // 2. CHECK FOR DEATHS AND GIVE MONEY
+        let survivingUnits = [];
+        for(let u of units) {
+            if(u.hp > 0) {
+                survivingUnits.push(u);
+            } else {
+                // Unit died! Give money to the killer's owner
+                // (Simplified: Player gets money if enemy died)
+                if(!u.isPlayer) {
+                    money += 35; // Reward for killing enemy
+                    createParticle(u.x, u.y, 'gold');
+                }
+            }
+        }
+        units = survivingUnits;
+
+        // 3. Update Particles
+        particles = particles.filter(p => p.life > 0);
+        particles.forEach(p => p.update());
+
+        if(eHP <= 0 || pHP <= 0) {
+            gameActive = false;
+            alert(pHP > 0 ? "VICTORY!" : "DEFEAT!");
+            location.reload();
+        }
+        if (eHP == 50000) {
+            units.push(new Unit('SecondBoss', false));
+        }
+
+        updateUI();
+    }
+
+    function draw() {
+        ctx.fillStyle = '#eaddcf';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Bases
+        ctx.fillStyle = '#27ae60';
+        ctx.fillRect(0, 50, 50, 350);
+        
+        ctx.fillStyle = '#c0392b';
+        ctx.fillRect(canvas.width-50, 50, 50, 350);
+
+        units.forEach(u => u.draw());
+        particles.forEach(p => p.draw());
+    }
+
+    function updateUI() {
+        document.getElementById('my-money').innerText = "$ " + money;
+        document.getElementById('my-hp').innerText = "MY BASE: " + Math.max(0, pHP);
+        document.getElementById('enemy-hp').innerText = "ENEMY: " + Math.max(0, eHP);
+        document.getElementById("bankid").innerText = "bank upgrade ($"+bankcost+")";
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+    function moneygiver(){
+        money += timemoney
+    }
+
+    loop();
+    window.setInterval(moneygiver,1000) 
+</script>
+</body>
+</html>
